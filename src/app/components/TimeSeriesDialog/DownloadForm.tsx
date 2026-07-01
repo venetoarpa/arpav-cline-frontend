@@ -34,16 +34,35 @@ export const DownloadForm = props => {
     setDownloadDisabled(!isValid);
   };
 
-  const [userData, setUserData] = useState<any>({
+  class UserData {
+    accept_disclaimer?: boolean;
+    email?: string;
+    membership?: string;
+    name?: string;
+    public?: boolean;
+    coords?: string;
+  }
+
+  const [userData, setUserData] = useState<UserData>({
     accept_disclaimer: false,
     email: '',
     membership: '',
     name: '',
     public: false,
+    coords: '',
   });
 
   const handleChange = values => {
     setUserData({ ...userData, ...values });
+  };
+
+  const pushUserData = () => {
+    let coverage_identifier = localStorage.getItem('coverage_identifier');
+
+    let sname = api.pushUserData(coverage_identifier, {
+      ...userData,
+      ...{ coords: data.current.series[0].info.location },
+    });
   };
 
   const refreshSeriesObject =
@@ -192,6 +211,7 @@ export const DownloadForm = props => {
   }, [filter.current, data.current]);
 
   const download = async () => {
+    pushUserData();
     const seriesObj = await refreshSeriesObject();
     console.log(seriesObject);
     console.log('download');
@@ -226,7 +246,10 @@ export const DownloadForm = props => {
           const pu = PapaParse.unparse(
             ffdata.values.slice(filterParams.start, filterParams.end + 1),
           );
-          z.file(ffdata.name + '.csv', pu);
+          z.file(
+            ffdata.name.replaceAll('*', '_').replaceAll(':', '_') + '.csv',
+            pu,
+          );
         }
       }
     }
@@ -240,6 +263,7 @@ export const DownloadForm = props => {
   };
 
   const downloadJson = () => {
+    pushUserData();
     refreshSeriesObject();
     console.log('download');
     if (!latLng || !ids) {
@@ -273,7 +297,10 @@ export const DownloadForm = props => {
             filterParams.start,
             filterParams.end + 1,
           );
-          z.file(ffdata.name + '.json', JSON.stringify(ffdata));
+          z.file(
+            ffdata.name.replaceAll('*', '_').replaceAll(':', '_') + '.json',
+            JSON.stringify(ffdata),
+          );
         }
       }
     }
