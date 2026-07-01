@@ -998,4 +998,116 @@ export class RequestApi extends Http {
         console.log(data);
       });
   };
+
+  public extractPossibleValues = combinations => {
+    const possibleValues = {};
+
+    combinations.forEach(comb => {
+      Object.keys(comb).forEach(key => {
+        if (key === 'other_parameters') {
+          Object.keys(comb[key]).forEach(param => {
+            if (!possibleValues[param]) {
+              possibleValues[param] = new Set();
+            }
+            comb[key][param].forEach(value => possibleValues[param].add(value));
+          });
+        } else {
+          if (!possibleValues[key]) {
+            possibleValues[key] = new Set();
+          }
+          possibleValues[key].add(comb[key]);
+        }
+      });
+    });
+
+    // Convert sets to arrays
+    Object.keys(possibleValues).forEach(key => {
+      possibleValues[key] = Array.from(possibleValues[key]);
+    });
+
+    return possibleValues;
+  };
+
+  public getAttributes = (
+    data: string = 'forecast',
+    mode: string = 'advanced',
+    force: boolean = false,
+  ) => {
+    console.log('getAttributes', data, mode, force);
+    let reqs: any[] = [];
+
+    const ret = this.instance
+      .get<any>(
+        `${BACKEND_API_URL}/coverages/configuration-parameters?offset=0&limit=100`,
+      )
+      .then((d: any) => {
+        return d.items;
+      });
+    reqs.push(ret);
+    if (data === 'forecast') {
+      const cret = this.instance.get<any>(
+        `${BACKEND_API_URL}/coverages/forecast-variable-combinations?navigation_section=${mode}`,
+      );
+      reqs.push(cret);
+    } else {
+      const cret = this.instance.get<any>(
+        `${BACKEND_API_URL}/coverages/historical-variable-combinations?navigation_section=${mode}`,
+      );
+      reqs.push(cret);
+    }
+
+    const p = Promise.all(reqs).then(x => {
+      // reconstruct configuration-parameters
+      const configs = x[0];
+      const combs = x[1].combinations;
+      const trans = x[1].translations;
+
+      let possibleValues = this.extractPossibleValues(combs);
+      console.log(possibleValues);
+
+      let fconfigs: any[] = [];
+
+      const pv = { ...possibleValues };
+
+      for (let k in pv) {
+        let titm = {
+          name: k,
+        };
+        let avs: any[] = [];
+        for (let x of pv[k]) {
+          let tk = {};
+          if (
+            [
+              'climatological_variable',
+              'measure',
+              'aggregation_period',
+            ].indexOf(k) >= 0
+          )
+            tk = trans[k];
+          else tk = trans['other_parameters'][k];
+          avs.push({
+            name: x,
+            display_name_english: tk[x]['name']['en'],
+            display_name_italian: tk[x]['name']['it'],
+            description_english: tk[x]['description']['en'],
+            description_italian: tk[x]['description']['it'],
+          });
+        }
+        titm['allowed_values'] = [...avs];
+        fconfigs.push(titm);
+      }
+
+      console.log(fconfigs);
+
+      localStorage.setItem('configs', JSON.stringify(fconfigs));
+      localStorage.setItem('combs::' + mode, JSON.stringify(combs));
+      return {
+        items: fconfigs,
+        combinations: combs,
+      };
+    });
+    return p;
+  };
+
+  public getForecastAttribute = (attribute, params = {}) => {};
 }
